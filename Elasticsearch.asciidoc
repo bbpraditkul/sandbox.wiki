@@ -1,0 +1,1382 @@
+# Standard Linux Installation
+
+# Setup Redis
+cd /tmp
+wget http://download.redis.io/releases/redis-2.8.19.tar.gz
+tar xvfz redis-2.8.19.tar.gz
+cd redis-2.8.19
+make
+mkdir -p /opt/redis/2.8
+cp src/redis-server /opt/redis/2.8
+cp src/redis-cli /opt/redis/2.8
+mkdir /etc/redis
+cp redis.conf /etc/redis/redis.conf
+cd /etc/redis
+vi redis.conf
+      set daemonize yes
+
+# Start
+cd /opt/redis/2.8
+./redis-server /etc/redis/redis.conf
+
+# Test Install
+[root@foo-1047 redis-2.8.19]# ./redis-cli ping
+PONG
+
+# Setup Logstash
+
+# Install dependencies
+    - Java 1.7
+        Local:
+            scp jdk-7u71-linux-x64.tar.gz foo-1047.internaldomain.net:/tmp
+        Server:
+            cd /tmp
+            tar xvfz jdk-7u71-linux-x64.tar.gz
+            mkdir /usr/local/java_versions
+            mv jdk1.7.0_71/ /usr/local/java_versions/
+            changed softlink:
+                unlink /usr/bin/java
+                ln -s /usr/local/java_versions/jdk1.7.0_71/bin/java /usr/bin/java
+
+cd /tmp
+wget https://download.elasticsearch.org/logstash/logstash/logstash-1.4.2.tar.gz
+tar xvfz logstash-1.4.2.tar.gz
+mkdir -p /opt/logstash/1.4
+mv logstash-1.4.2/* /opt/logstash/1.4
+
+create and add the following:
+
+   mkdir -p /etc/logstash/conf.d
+   vi /etc/logstash/conf.d/logstash.indexer.conf
+#==========
+input {
+  redis {
+    host => "foo-1047.internaldomain.net"
+    port => 6379
+    data_type => "list"
+    key => "logstash"
+    codec => "json"
+   }
+}
+
+output {
+  elasticsearch {
+  cluster => "logstash-stage"
+  bind_host => "127.0.0.1"
+  }
+}
+#==========
+
+# Start Logstash
+cd /opt/logstash/1.4
+nohup ./bin/logstash -f /etc/logstash/conf.d/logstash.indexer.conf &
+
+# Stop
+kill <pid>
+
+#
+# Setup Elasticsearch
+
+
+cd /tmp
+wget https://download.elasticsearch.org/elasticsearch/elasticsearch/elasticsearch-1.4.2.tar.gz
+tar xvfz elasticsearch-1.4.2.tar.gz
+mkdir -p /opt/elasticsearch/1.4
+mv elasticsearch-1.4.2/* /opt/elasticsearch/1.4
+cd /opt/elasticsearch/1.4
+mkdir -p /var/log/elasticsearch
+mkdir -p /opt/elasticsearch/1.4/plugins
+vi config/elasticsearch.yml
+       set cluster.name: elasticsearch
+           path.data: /data/07bf...,/data/adsf...
+           path.conf: /opt/elasticsearch/1.4/config
+           path.work: /opt
+           path.logs: /var/log/elasticsearch
+           path.plugins: /opt/elasticsearch/1.4/plugins
+           network.host: 172.22.5.181
+           http.cors.enabled: true
+           http.cors.allow-origin: http://foo-1045.internaldomain.net
+
+# Start
+nohup /opt/elasticsearch/1.4/bin/elasticsearch &
+
+# Test
+http://foo-1047.internaldomain.net:9200/
+
+# Setup Shippers
+
+#for existing, update the /srv/etc/logstash/logstash.shipper.conf
+   host => ["foo-1045.internaldomain.net","foo-1046.internaldomain.net","foo-1047.internaldomain.net"]
+
+
+# Setup Kibana
+  # Dependencies
+     yum -y install pcre pcre-devel zlib zlib-devel
+
+cd /tmp
+wget http://nginx.org/download/nginx-1.6.0.tar.gz
+tar xvfz nginx-1.6.0.tar.gz
+cd nginx-1.6.0
+./configure --prefix=/opt/nginx
+make
+make install
+wget https://download.elasticsearch.org/kibana/kibana/kibana-3.1.2.tar.gz
+tar -xzvf kibana-3.1.2.tar.gz
+mv kibana-3.1.2/* /opt/nginx/html/
+cd /opt/nginx/
+
+vi html/config.js
+    set:        elasticsearch: "http://foo-1047.internaldomain.net:9200",
+
+# Start
+/opt/nginx/sbin/nginx
+
+
+Note:
+kibana {{dashboard.current.title}} Error
+
+It's important to note that "#" is not a comment in the config.js.  You'll need // or /* */
+
+In the exact order below works for Kibana 3 to ES 1.4.2:w
+
+http.cors.allow-origin: "*"
+http.cors.enabled: true
+
+
+#===============
+#===============
+# AWS Linux Installation
+#===============
+#===============
+
+
+# Elasticsearch
+
+wget https://download.elasticsearch.org/el...
+
+cd /usr/share/elasticsearch/
+
+./bin/plugin -install mobz/elasticsearch-head
+./bin/plugin -install lukas-vlcek/bigdesk/2.5.0
+./bin/plugin -install elasticsearch/elasticsearch-cloud-aws/2.­4.1
+
+cd /etc/elasticsearch
+
+cluster.name: awstutorialseries
+cloud.aws.access_key:
+cloud.aws.secret_key:
+cloud.aws.region: us-east-1
+
+discovery.type: ec2
+discovery.ec2.tag.Name: "AWS Tutorial Series - Elastic Search"
+
+http.cors.enabled: true
+http.cors.allow-origin:
+
+service elasticsearch restart
+
+My Company config (foo-672 eg):
+cluster.name: logstash-new
+path.conf: /srv/etc/elasticsearch-logstash
+path.data: /srv/data/disk2/var/elasticsearch-logstash/data,/srv/data/disk3/var/elasticsearch-logstash/data,/srv/data/disk4/var/elasticsearch-logstash/data,/srv/data/disk5/va
+r/elasticsearch-logstash/data,/srv/data/disk6/var/elasticsearch-logstash/data,/srv/data/disk7/var/elasticsearch-logstash/data,/srv/data/disk8/var/elasticsearch-logstash/data
+,/srv/data/disk9/var/elasticsearch-logstash/data,/srv/data/disk10/var/elasticsearch-logstash/data,/srv/data/disk11/var/elasticsearch-logstash/data,/srv/data/disk12/var/elast
+icsearch-logstash/data,/srv/data/disk13/var/elasticsearch-logstash/data
+path.work: /srv/var/elasticsearch-logstash/tmp
+path.logs: /srv/var/elasticsearch-logstash/logs
+path.plugins: /srv/var/elasticsearch-logstash/plugins
+   using: head
+          marvel
+network.publish_host: 172.22.4.10
+#note: research tuning parameters
+
+# Logstash
+
+wget https://download.elasticsearch.org/logstash/logstash/logstash-1.4.2.tar.gz
+
+tar xvfz logstash-1.4.2.tar.gz
+mv logstash-1.4.2 ---> /opt/logstash/1.4.2
+nano /etc/logstash/conf.d/logstash.conf
+
+My Company:
+more /srv/etc/logstash/logstash.indexer.conf
+eg.
+  redis {
+    host => "foo-674.internaldomain.net"
+    port => 6379
+    type => "redis-input"
+    data_type => "list"
+    key => "logstash"
+    message_format => "json_event"
+  }
+
+
+create entry for log location
+
+service logstash restart
+
+# Kibana
+wget https://download.elasticsearch.org/kibana/kibana/kibana-3.1.2.tar.gz
+
+ /srv/app/kibana/
+ /etc/etc/kibana/nginx.conf
+     points to kibana module: /srv/app/kibana
+
+in /srv/app/kibana/config.js:
+kibana_index: "kibana-int"
+elasticsearch: "http://"+window.location.hostname+":9200"
+
+
+/var/www/html/kibana
+
+to stop/start
+
+service httpd restart/stop/start
+
+v4 it's its own service
+
+To start
+./bin/kibana
+
+
+#===============
+#===============
+# Deployment Checklists and Guides
+#===============
+#===============
+x removed dup entries for disk,
+x changed package name for 143 to elasticsearch-prod
+x changed indices name to cleanup-old-indices-prod
+x update package to elasticsearch143
+x update packages to 1.4.4
+x update kibana configs for v4
+
+Don't Forget to...
+-Modify the file pointed to by infradbfetch("/api/elasticsearch/elasticsearch_new.yml
+-Modify /opt/elasticsearch/1.4/bin/cleanup_old_indices.sh
+-Create the directories
+-Turn off multicast on the old ELK system
+-point to ES:9300 servers; needs quotes in elasticsearch.yml
+
+#====
+quick change in stage
+update old ES service/run to
+  heap to 1g
+update new ES service/run to
+  heap to 3g
+gateway.recover_after_nodes: 1
+set the kibana bind address
+
+#====
+
+
+Next Steps:
+Try purging redis list
+install shipper locally (where server and shipper libs are both configured)
+copy over data from one mount
+setup 1046 like 1045 (setup 1047 as Kibana)
+try packaging up files (for ES, LS, KB, RD)
+try deploying to other 3 servers via packages
+(to different directories)
+
+Redis
+redis cli
+LLEN logstash
+LPOP logstash
+DEL logstash
+
+redis setup for indexer config:
+http://logstash.net/docs/1.4.2/inputs/redis
+
+
+#====
+
+Creating a parallel ELK Cluster
+x 1) Prune the old indices to 60 days
+x 2) Continue to run the old elastic search with little resources
+x 2a) Continue to run the old kibana instance pointing to the old elastic search
+x 3) Install New version of ElasticSearch 1.4.3
+x Have them listening on different port(s)
+x    Node-to-Node 7300
+x    Inbound 7200
+x Have them running on a different path
+x    /opt/elasticsearch/1.4
+x    modify service script
+x Do not let them touch or overwrite tsounds ghe current indices
+x     update template to write to: /data/diskN/var/elasticsearch/data
+x 4) Upgrade Logstash to the new version at the indexer end
+x Upgrade logstash at the indexer side with the newer version
+x Have them forwarding the logs from redis to new ElasticSearch (new ports)
+####5) Upgrade Logstash at the shippers
+x 6) Install new Kibana - 3.x version compatible with 1.4.3 of ES
+7) Figure out the HAProxy/Redirection rules for kibana UI
+8) Add primary level monitoring
+9) After 90 days, kill old ElasticSearch and old Kibana instance
+    1. Claim their compute and storage resources
+
+Upgrading the ELK Cluster
+
+After Release 1.x, upgrades can be done in rolling fashion.  However, 0.90 to 1.x, the upgrade requires a full shutdown and full restart of the entire cluster.
+On 3/12/2015, the application upgrade will follow the procedure below:
+Servers: foo-671,foo-672,foo-673,foo-674
+
+0) Send out notification of upcoming maintenance window
+1) Backup existing cluster configuration (in the event there are issues or unsynched changes directly on the server
+      /srv/etc/*
+      /opt/elasticsearch/*
+3) Check that each node is functioning/replicating properly prior to maintenance.
+     Review logs: /srv/var/elasticsearch-logstash/logs/*
+4) Send out reminder nofication
+5) Shut down ELK cluster (Elasticsearch, Logstash) and Puppet
+     Note: Leave Redis running to queue new data
+6) Backup data directories
+     /data/*
+         (prevent index flushing)
+         $ curl -XPUT 'http://localhost:9200/_all/_settings' -d '{
+             "index": {
+                 "translog.disable_flush": "true"
+             }
+         }'
+         (prevent reallocation)
+         $ curl -XPUT 'http://localhost:9200/_cluster/settings' -d '{
+             "transient" : {
+                 "cluster.routing.allocation.disable_allocation": "true"
+             }
+         }'
+         <backup the data in the 13 disks>
+         (reenable flushing)
+         $ curl -XPUT 'http://localhost:9200/_all/_settings' -d '{
+             "index": {
+                 "translog.disable_flush": "false"
+             }
+         }'
+         (reenable reallocation)
+         $ curl -XPUT 'http://localhost:9200/_cluster/settings' -d '{
+             "transient" : {
+                 "cluster.routing.allocation.disable_allocation": "false"
+             }
+         }'
+7) Semi-Manually provision new logstash(1.4.2) and elasticsearch(1.4.3) libraries, configs, and binaries in a parallel directory (eg ./elasticsearch/1.4/* and ./logstash/1.4/*) via Puppetnow force
+8) Move directories: Current->Old, New->Current as a precaution for an easier rollback
+9) Start up Elasticsearch and logstash cluster one node at a time
+10) Begin Testing
+     a) check Redis (redis-cli: LLEN logstash)
+     b) check Logstash (ps and /srv/var/logstash/*)
+     c) check Elasticsearch (ps and /srv/var/elasticsearch-logstash/*)
+     d) check Kibana and plugins
+            http://kibana-ruby.internaldomain.net
+11) Enable puppet to insure that the changes are persistent going forward (One server at a time).
+
+
+#=====================================
+# A checklist of things to do before a migration
+#
+- Check/Compare the configs:
+  + Check the shards (can't be different)
+  + Check the replicas (shouldn't be different for now)
+  + Check the disks
+  + Check the multicast/unicast setting
+  + Check the version being deployed
+  - Check it works with Kibana 1,2,3
+  - Prep a Kibana 3 deploy in case we need it
+  - Check how to test Marvel and the Head plugins
+  + Check the Logstash Configs (if they're the same)
+  + Check the memory allowance
+  - Check the logs before the upgrade
+  + Check if naming of the nodes is an issue
+  + Check deploy includes all changes
+    + manifest
+    + package
+    + enforcer
+  + Be prepared to backup the data:
+    (prevent index flushing)
+    $ curl -XPUT 'http://localhost:9200/_all/_settings' -d '{
+        "index": {
+            "translog.disable_flush": "true"
+        }
+    }'
+    (prevent reallocation)
+    $ curl -XPUT 'http://localhost:9200/_cluster/settings' -d '{
+        "transient" : {
+            "cluster.routing.allocation.disable_allocation": "true"
+        }
+    }'
+    <backup the data in the 13 disks>
+    (reenable flushing)
+    $ curl -XPUT 'http://localhost:9200/_all/_settings' -d '{
+        "index": {
+            "translog.disable_flush": "false"
+        }
+    }'
+    (reenable reallocation)
+    $ curl -XPUT 'http://localhost:9200/_cluster/settings' -d '{
+        "transient" : {
+            "cluster.routing.allocation.disable_allocation": "false"
+        }
+    }'
+
+# FPM
+running: fpm -s dir -t rpm -n elasticsearch -v 1.4.2 --iteration 1 --prefix /opt/elasticsearch/1.4 *
+outputs: elasticsearch-1.4.2-1.x86_64.rpm
+
+# Puppet
+leave the hosts.yaml intact (keeping pointing to logstash-new)
+update enforcer.pp: truth/manifests/enforcer.pp
+  if has_service("logstash-new") {
+    include elasticsearch::logstash_14
+    include redis::logstash
+    include logstash::indexer_14
+  }
+
+update init.pp: modules/logstash/manifests/init.pp
+
+  class logstash::package_14 {
+    include logstash::base
+    package {
+      "logstash":
+        require => File["/srv/app/logstash"],
+        ensure => '1.4.2-1';
+    }
+  }
+...
+class logstash::indexer_14 {
+  include logstash::package_14
+
+  file {
+    "/srv/etc/logstash/logstash.indexer.conf":
+      ensure => file,
+      require => File["/srv/etc/logstash"],
+      notify => Daemontools::Service["logstash-indexer"],
+      content => infradbfetch("/api/logstash/logstash_indexer.conf");
+  }
+
+  daemontools::service {
+    "logstash-indexer":
+      require => [Package["logstash"], File["/srv/etc/logstash/logstash.indexer.conf","/srv/var/logstash"]],
+      subscribe => Package["logstash"],
+      runner => "puppet:///modules/logstash/service/logstash-indexer/run_new";
+  }
+}
+
+update the templates:
+/infradb/app/views/api/*
+
+update init.pp: modules/elasticsearch/manifests/init.pp
+
+
+
+
+#===============
+#===============
+# Useful Resources
+#===============
+#===============
+# Considerations
+http://www.elasticsearch.org/guide/en/elasticsearch/guide/current/_important_configuration_changes.html
+change elasticsearch.yml
+  cluster.name: elasticsearch_production
+  node.name: foo-1045
+  path.data: ...data1, ...data2
+  discovery.zen.minimum_master_nodes: 4
+  gateway.recover_after_nodes: 8
+  gateway.expected_nodes: 10
+  gateway.recover_after_time: 5m
+  discovery.zen.ping.multicast.enabled: false
+  discovery.zen.ping.unicast.hosts: ["host1", "host2:port"]
+Heap size;
+./bin/elasticsearch -Xmx10g -Xms10g
+Do we have enough nodes to leverage advanced topologies with node.master/node.data parameters (workhorse vs coordinator vs search LB)?
+Do we have enough resources to enable more replicas for better cluster availability?
+number_of_shards cannot be changed once the index is already created
+Make sure these are set in the env:
+  ES_MIN_MEM and ES_MAX_MEM
+Other Resources:
+   Kibana: http://www.elasticsearch.org/overview/kibana/installation/
+
+Node information:
+   http://foo-1045.internaldomain.net:9200/_nodes
+
+Elastic Search Support:
+   https://support.elasticsearch.com/access/unauthenticated?return_to=https%3A%2F%2Fsupport.elasticsearch.com%2Fattachments%2Ftoken%2FN3dbU7Zj3l87ASV73DeAcg51e%3Fname%3Dsupport-diagnostics.foo-671.internaldomain.net.20141110-162934.tar.gz#login
+
+Restart Upgrade Information:
+http://www.elasticsearch.org/guide/en/elasticsearch/reference/current/setup-upgrade.html#restart-upgrade
+
+ElasticSearch videos:
+http://www.elasticsearch.org/videos/
+
+More on Grok:
+https://github.com/elasticsearch/logstash/blob/v1.4.0/patterns/grok-patterns
+
+More on Logstash Filters:
+http://stackoverflow.com/questions/20637956/getting-started-with-logstash-filters
+
+vanilla nginx packages
+http://nginx.org/en/linux_packages.html
+
+Shipper Date problems:
+https://github.com/elasticsearch/logstash/blob/v1.4.2/lib/logstash/filters/date.rb
+
+Support diagnostics
+https://github.com/elasticsearch/elasticsearch-support-diagnostics/blob/master/bin/support-diagnostics.sh
+
+#===============
+#===============
+# Troubleshooting Techniques
+#===============
+#===============
+Cluster health
+ http://bar-794.internaldomain.net:9200/_cluster/health?pretty
+
+Setup: $ES_HOME/bin/plugin -i elasticsearch/elasticsearch-support-diagnostics
+
+Running diagnostics: support-diagnostics.sh [-H <hostname/IP>:<port>] [-o <output directory>] [-nc] [-n <node>] [-h]
+
+#===============
+#===============
+# Common Problems
+#===============
+#===============
+Kibana Logs (in console on startup):
+502 Bad Gateway Global handler as this indicates Elasticsearch is down and there's really no point is making any more requests. Might as well redirect to an error screen with troubleshooting tips
+
+503 Service Unavailable Mean elasticsearch is up, but unavailable for some reason, we should relay the exception to a page explaining that elasticsearch running and reachable, but can not handle requests
+
+504 Gateway Timeout Probably shouldn't be the same, as it just mean we hit a timeout, we should probably just drop down a notice that the request timed out
+
+
+﻿Exception in thread ">output" org.elasticsearch.discovery.MasterNotDiscoveredException:
+look at zen and publish configs on elasticsearch
+
+Error Could not reach http://:9200/_nodes. If you are using a proxy, ensure it is configured correctly
+Check that elasticsearch has the two http.cor parameters
+http.cors.allow-origin: "/.*/"
+http.cors.enabled: true
+
+>output" org.elasticsearch.discovery.MasterNotDiscoveredException: waited for
+check the ES network bind and the discovery parameters
+
+#===============
+#===============
+# MyCompany Staging Environment
+#===============
+#===============
+notes on foo-1045
+KB
+config: /usr/share/nginx/html/config.js
+restart: /etc/init.d/nginx restart
+ES
+config: /opt/elasticsearch/1.4.2/config/elasticsearch.yml
+restart: nohup /opt/elasticsearch/1.4.2/bin/elasticsearch &
+LS
+config: /etc/logstash/conf.d/logstash.indexer.conf
+nohup /opt/logstash/bin/logstash -f /etc/logstash/conf.d/logstash.indexer.conf &
+RD
+config: /tmp/old/redis-stable
+restart: nohup redis-server &
+
+git fetch ssh://admin@gerrit.internaldomain.net:29418/operations/infradb refs/changes/07/64407/2 && git cherry-pick FETCH_HEAD
+
+
+#====================
+# MyCompany File change list
+#====================
+Common
+modules/puppet/files/hostinfo/hosts.yaml
+modules/truth/manifests/enforcer.pp
+app/controllers/api_controller.rb
+
+ES
+modules/elasticsearch/files/service/logstash/run_new
+modules/elasticsearch/files/cleanup_old_indices-prod.sh
+modules/elasticsearch/files/cleanup_old_indices.sh
+modules/elasticsearch/files/service/elasticsearch/run_new
+modules/elasticsearch/manifests/init.pp
+app/views/api/elasticsearch/_elasticsearch.yml.erb
+
+LS
+app/views/api/logstash/_logstash_indexer.conf.erb
+modules/logstash/files/service/logstash-indexer/run_new
+modules/logstash/manifests/init.pp
+
+KB
+modules/kibana/files/service/run
+modules/kibana/manifests/init.pp
+app/views/api/kibana/_kibana.yml.erb
+
+
+
+
+#====================
+# Elasticsearch - File change notes
+#====================
+
+# The service name is as follows:
+#   Production: "logstash-new"
+#   Stage:  "logstash-stage"
+#
+
+# To update the service, enforce the new entry
+# File: ../modules/truth/manifests/enforcer.pp
+
+  if has_service("logstash-new") {
+    include elasticsearch::logstash_142
+    include redis::logstash
+    include logstash::indexer_142
+  }
+
+  if has_service("logstash-stage") {
+    include elasticsearch::logstash_142
+    include redis::logstash
+    include logstash::indexer_142
+  }
+
+    if !has_service("logstash-new") and !has_service("logstash-stage") {
+      include logstash::agent_11
+    }
+#====================
+# Build an FPM package (eg. 1.4.2-1)
+# Place it in the following location: infradb-57
+<INSERT FPM INSTRUCTIONS HERE>
+on machine with FPM, run:
+>>cd /opt/elasticsearch/1.4
+>>fpm --verbose -s dir -t rpm -n elasticsearch -v 1.4.2 --iteration 1 -prefix /opt/elasticsearch/1.4 *
+#NEED TO TEST THE ABOVE..THE BELOW WORKS
+or
+>>fpm --verbose -s dir -t rpm -n elasticsearch -v 1.4.2 --iteration 1 /opt/elasticsearch/1.4/*
+  to get:
+>>elasticsearch-1.4.2-1.x86_64.rpm
+
+>>fpm --verbose -s dir -t rpm -n logstash -v 1.4.2 --iteration 1 -prefix /opt/logstash/1.4 *
+
+#====================
+# Upload the packages to the MyCompany repo
+#
+scp logstash-1.4.2-1.x86_64.rpm foo-57.internaldomain.net:/srv/repo/MyCompany/stable/centos6/x86_64/
+
+scp elasticsearch-1.4.2-1.x86_64.rpm foo-57.internaldomain.net:/srv/repo/MyCompany/stable/centos6/x86_64/
+
+# To assert the updated package and leverage the corresponding libraries, update the following:
+# File: modules/elasticsearch/manifests/init.pp
+#
+class elasticsearch::package_142 {
+  include elasticsearch::base
+
+  package {
+    "elasticsearch":
+      require => User["elasticsearch"],
+      ensure => '1.4.2-1';
+  }
+}
+
+class elasticsearch::logstash_142 {
+  include elasticsearch::package_142
+  include elasticsearch::logstash_base
+
+  if has_service("kibana") and has_service("logstash-new") {
+    file {
+      "/opt/elasticsearch/1.4.2/bin/cleanup_old_indices.sh":
+        ensure => file,
+        source => "puppet:///modules/elasticsearch/cleanup_old_indices.sh",
+        mode => 555;
+    }
+
+    cron::job {
+      "cleanup-old-indices":
+        user => "elasticsearch",
+        mailto => "infrastructure-alerts@mycompany.com",
+        command => "cronhelper.rb -oxX 1m -t 3h /opt/elasticsearch/1.4.2/bin/cleanup_old_indices.sh",
+        minute => "5",
+        hour => "4";
+    }
+  }
+
+  file {
+    "/srv/etc/elasticsearch-logstash/elasticsearch.yml":
+      ensure => file,
+    if has_service("logstash-new") {
+      content => infradbfetch("/api/elasticsearch/logstash_elasticsearch_new.yml");
+    }
+    else {
+      content => infradbfetch("/api/elasticsearch/logstash_elasticsearch_stage.yml");
+    }
+    "/opt/elasticsearch/1.4.2/bin/elasticsearch.in.sh":
+      ensure  => file,
+      source  => "puppet:///modules/elasticsearch/elasticsearch.in.sh",
+      require => Package["elasticsearch"];
+    "/srv/data/disk2/var":
+      ensure => directory,
+      owner => "elasticsearch",
+      require => User["elasticsearch"];
+    "/srv/data/disk3/var":
+      ensure => directory,
+      owner => "elasticsearch",
+      require => User["elasticsearch"];
+    "/srv/data/disk4/var":
+      ensure => directory,
+      owner => "elasticsearch",
+      require => User["elasticsearch"];
+    "/srv/data/disk5/var":
+      ensure => directory,
+      owner => "elasticsearch",
+      require => User["elasticsearch"];
+    "/srv/data/disk6/var":
+      ensure => directory,
+      owner => "elasticsearch",
+      require => User["elasticsearch"];
+    "/srv/data/disk7/var":
+      ensure => directory,
+      owner => "elasticsearch",
+      require => User["elasticsearch"];
+    "/srv/data/disk8/var":
+      ensure => directory,
+      owner => "elasticsearch",
+      require => User["elasticsearch"];
+    "/srv/data/disk9/var":
+      ensure => directory,
+      owner => "elasticsearch",
+      require => User["elasticsearch"];
+    "/srv/data/disk10/var":
+      ensure => directory,
+      owner => "elasticsearch",
+      require => User["elasticsearch"];
+    "/srv/data/disk11/var":
+      ensure => directory,
+      owner => "elasticsearch",
+      require => User["elasticsearch"];
+    "/srv/data/disk12/var":
+      ensure => directory,
+      owner => "elasticsearch",
+      require => User["elasticsearch"];
+    "/srv/data/disk13/var":
+      ensure => directory,
+      owner => "elasticsearch",
+      require => User["elasticsearch"];
+    "/srv/data/disk2/var/elasticsearch-logstash":
+      ensure => directory,
+      owner => "elasticsearch",
+      require => [File["/srv/data/disk2/var"],User["elasticsearch"]];
+    "/srv/data/disk3/var/elasticsearch-logstash":
+      ensure => directory,
+      owner => "elasticsearch",
+      require => [File["/srv/data/disk3/var"],User["elasticsearch"]];
+    "/srv/data/disk4/var/elasticsearch-logstash":
+      ensure => directory,
+      owner => "elasticsearch",
+      require => [File["/srv/data/disk4/var"],User["elasticsearch"]];
+    "/srv/data/disk5/var/elasticsearch-logstash":
+      ensure => directory,
+      owner => "elasticsearch",
+      require => [File["/srv/data/disk5/var"],User["elasticsearch"]];
+    "/srv/data/disk6/var/elasticsearch-logstash":
+      ensure => directory,
+      owner => "elasticsearch",
+      require => [File["/srv/data/disk6/var"],User["elasticsearch"]];
+    "/srv/data/disk7/var/elasticsearch-logstash":
+      ensure => directory,
+      owner => "elasticsearch",
+      require => [File["/srv/data/disk7/var"],User["elasticsearch"]];
+    "/srv/data/disk8/var/elasticsearch-logstash":
+      ensure => directory,
+      owner => "elasticsearch",
+      require => [File["/srv/data/disk8/var"],User["elasticsearch"]];
+    "/srv/data/disk9/var/elasticsearch-logstash":
+      ensure => directory,
+      owner => "elasticsearch",
+      require => [File["/srv/data/disk9/var"],User["elasticsearch"]];
+    "/srv/data/disk10/var/elasticsearch-logstash":
+      ensure => directory,
+      owner => "elasticsearch",
+      require => [File["/srv/data/disk10/var"],User["elasticsearch"]];
+    "/srv/data/disk11/var/elasticsearch-logstash":
+      ensure => directory,
+      owner => "elasticsearch",
+      require => [File["/srv/data/disk11/var"],User["elasticsearch"]];
+    "/srv/data/disk12/var/elasticsearch-logstash":
+      ensure => directory,
+      owner => "elasticsearch",
+      require => [File["/srv/data/disk12/var"],User["elasticsearch"]];
+    "/srv/data/disk13/var/elasticsearch-logstash":
+      ensure => directory,
+      owner => "elasticsearch",
+      require => [File["/srv/data/disk13/var"],User["elasticsearch"]];
+    "/srv/data/disk2/var/elasticsearch-logstash/data":
+      ensure => directory,
+      owner => "elasticsearch",
+      require => [File["/srv/data/disk2/var/elasticsearch-logstash"],User["elasticsearch"]];
+    "/srv/data/disk3/var/elasticsearch-logstash/data":
+      ensure => directory,
+      owner => "elasticsearch",
+      require => [File["/srv/data/disk3/var/elasticsearch-logstash"],User["elasticsearch"]];
+    "/srv/data/disk4/var/elasticsearch-logstash/data":
+      ensure => directory,
+      owner => "elasticsearch",
+      require => [File["/srv/data/disk4/var/elasticsearch-logstash"],User["elasticsearch"]];
+    "/srv/data/disk5/var/elasticsearch-logstash/data":
+      ensure => directory,
+      owner => "elasticsearch",
+      require => [File["/srv/data/disk5/var/elasticsearch-logstash"],User["elasticsearch"]];
+    "/srv/data/disk6/var/elasticsearch-logstash/data":
+      ensure => directory,
+      owner => "elasticsearch",
+      require => [File["/srv/data/disk6/var/elasticsearch-logstash"],User["elasticsearch"]];
+    "/srv/data/disk7/var/elasticsearch-logstash/data":
+      ensure => directory,
+      owner => "elasticsearch",
+      require => [File["/srv/data/disk7/var/elasticsearch-logstash"],User["elasticsearch"]];
+    "/srv/data/disk8/var/elasticsearch-logstash/data":
+      ensure => directory,
+      owner => "elasticsearch",
+      require => [File["/srv/data/disk8/var/elasticsearch-logstash"],User["elasticsearch"]];
+    "/srv/data/disk9/var/elasticsearch-logstash/data":
+      ensure => directory,
+      owner => "elasticsearch",
+      require => [File["/srv/data/disk9/var/elasticsearch-logstash"],User["elasticsearch"]];
+    "/srv/data/disk10/var/elasticsearch-logstash/data":
+      ensure => directory,
+      owner => "elasticsearch",
+      require => [File["/srv/data/disk10/var/elasticsearch-logstash"],User["elasticsearch"]];
+    "/srv/data/disk11/var/elasticsearch-logstash/data":
+      ensure => directory,
+      owner => "elasticsearch",
+      require => [File["/srv/data/disk11/var/elasticsearch-logstash"],User["elasticsearch"]];
+    "/srv/data/disk12/var/elasticsearch-logstash/data":
+      ensure => directory,
+      owner => "elasticsearch",
+      require => [File["/srv/data/disk12/var/elasticsearch-logstash"],User["elasticsearch"]];
+    "/srv/data/disk13/var/elasticsearch-logstash/data":
+      ensure => directory,
+      owner => "elasticsearch",
+      require => [File["/srv/data/disk13/var/elasticsearch-logstash"],User["elasticsearch"]];
+    "/srv/var/elasticsearch-logstash":
+      ensure => directory,
+      owner => "elasticsearch",
+      require => User["elasticsearch"];
+    "/srv/var/elasticsearch-logstash/tmp":
+      ensure => directory,
+      owner => "elasticsearch",
+      require => [File["/srv/var/elasticsearch-logstash"], User["elasticsearch"]];
+    "/srv/var/elasticsearch-logstash/logs":
+      ensure => directory,
+      owner => "elasticsearch",
+      require => [File["/srv/var/elasticsearch-logstash"], User["elasticsearch"]];
+    "/srv/var/elasticsearch-logstash/plugins":
+      ensure => directory,
+      owner => "elasticsearch",
+      require => [File["/srv/var/elasticsearch-logstash"], User["elasticsearch"]];
+  }
+
+  daemontools::service {
+    "elasticsearch-logstash":
+      require => [Package["elasticsearch"],File["/srv/etc/elasticsearch-logstash/elasticsearch.yml"]],
+      runner => "puppet:///modules/elasticsearch/service/logstash/run_new";
+  }
+}
+
+# Check the above on the server.  Is it /modules/elasticsearch/service/logstash/run_new  -or-
+                              #         /modules/elasticsearch/files/service/logstash/run_new
+
+#=====================
+# Prepare the service script executed by the daemon
+#
+# File: ../modules/elasticsearch/files/service/logstash/run
+
+#!/bin/bash
+
+exec 2>&1
+
+export JAVA_HOME=/usr/java/jdk1.7.0_40
+export ES_HEAP_SIZE=30g
+ulimit -l unlimited
+ulimit -n 150000
+
+chown -R elasticsearch /srv/var/elasticsearch-logstash
+
+exec setuidgid elasticsearch /opt/elasticsearch/1.4/bin/elasticsearch -f -Des.config=/srv/etc/elasticsearch-logstash/elasticsearch.yml
+
+#=====================
+
+# File: ../modules/elasticsearch/files/elasticsearch.in.sh
+
+# Check if this path exists on the live server:
+##     ES_CLASSPATH=$ES_CLASSPATH:$ES_HOME/lib/elasticsearch-0.90.5.jar:$ES_HOME/lib/*:$ES_HOME/lib/sigar/*
+
+
+
+#=====================
+# Generate the template from infradb
+# Production:
+        ../api/elasticsearch/logstash_elasticsearch_new.yml
+# Stage:
+        ../api/elasticsearch/logstash_elasticsearch_stage.yml
+# Found here:
+        ../infradb/app/views/api/elasticsearch/_logstash_elasticsearch_new.yml.erb
+     or
+        ../infradb/app/views/api/elasticsearch/_logstash_elasticsearch_stage.yml.erb
+
+# And place it here:
+#       ../srv/etc/elasticsearch-logstash/elasticsearch.yml":
+
+#=====================
+# Create the staging config file:
+
+# File: ../infradb/app/views/api/elasticsearch/_logstash_elasticsearch_stage.yml.erb
+
+<% $hostname = @device.name.split('.').first -%>
+
+cluster.name: logstash-stage
+cluster.routing.allocation.node_concurrent_recoveries: 3
+
+node.name: "<%= $hostname -%>"
+node.master: true
+node.data: true
+
+#index.store.compress.stored: true
+#index.store.compress.tv: true
+#index.translog.flush_threshold_ops: 20000
+
+indices.recovery.max_bytes_per_sec: 700mb
+indices.recovery.concurrent_streams: 6
+#indices.fielddata.cache.size: 30%
+
+
+path.conf: /srv/etc/elasticsearch-logstash
+path.data: <% for diskNumber in (2..13) %><% if diskNumber != 2 %>,<% end %>/srv/data/disk<%= diskNumber.to_s() -%>/var/elasticsearch-logstash/data<% end %>
+path.work: /srv/var/elasticsearch-logstash/tmp
+path.logs: /srv/var/elasticsearch-logstash/logs
+path.plugins: /srv/var/elasticsearch-logstash/plugins
+
+bootstrap.mlockall: true
+
+#network.bind_host: <%= @device.interface("internal").addresses[0].ip %>
+network.publish_host: <%= @device.interface("internal").addresses[0].ip %>
+#network.host: <%= @device.interface("internal").addresses[0].ip %>
+
+transport.tcp.compress: true
+
+gateway.recover_after_nodes: 2
+gateway.recover_after_time: 5m
+gateway.expected_nodes: <%= Service.find_by_name("logstash-stage").devices.size %>
+
+discovery.zen.minimum_master_nodes: <%= Service.find_by_name("logstash-stage").devices.size-1 %>
+
+#discovery.zen.ping.timeout: 120s
+discovery.zen.ping.multicast.address: <%= @device.interface("internal").addresses[0].ip %>
+discovery.zen.ping.unicast.hosts: [<%= Service.find_by_name("logstash-stage").devices.join(", ") -%>]
+
+index.search.slowlog.level: TRACE
+index.search.slowlog.threshold.query.warn: 10s
+index.search.slowlog.threshold.query.info: 5s
+index.search.slowlog.threshold.query.debug: 2s
+index.search.slowlog.threshold.query.trace: 500ms
+index.search.slowlog.threshold.fetch.warn: 1s
+index.search.slowlog.threshold.fetch.info: 800ms
+index.search.slowlog.threshold.fetch.debug: 500ms
+index.search.slowlog.threshold.fetch.trace: 200ms
+
+http.cors.enabled: true
+http.cors.allow-origin: http://<%= $hostname %>.internaldomain.net
+#=====================
+# Logstash - File change notes
+#=====================
+# File: ../modules/logstash/manifests/init.pp
+class logstash::package_142 {
+  include logstash::base
+  package {
+    "logstash":
+      require => File["/srv/app/logstash"],
+      ensure => '1.4.2-1';
+  }
+}
+
+class logstash::indexer_142 {
+  include logstash::package_142
+
+  file {
+    "/srv/etc/logstash/logstash.indexer.conf":
+      ensure => file,
+      require => File["/srv/etc/logstash"],
+      notify => Daemontools::Service["logstash-indexer"],
+    if has_service("logstash-new") {
+      content => infradbfetch("/api/logstash/logstash_indexer.conf");
+    }
+    else
+      content => infradbfetch("/api/logstash/logstash_indexer_stage.conf);
+    }
+  }
+
+  daemontools::service {
+    "logstash-indexer":
+      require => [Package["logstash"], File["/srv/etc/logstash/logstash.indexer.conf","/srv/var/logstash"]],
+      subscribe => Package["logstash"],
+      runner => "puppet:///modules/logstash/service/logstash-indexer/run_new";
+  }
+}
+
+#=====================
+# Files: modules/logstash/files/service/logstash-indexer/run_new
+
+#!/usr/bin/env bash
+
+exec 2>&1
+
+export JAVA_HOME=/usr/java/jdk1.7.0_40
+export PATH=$JAVA_HOME/bin:$PATH
+export HOME=/srv/var/logstash
+
+chown -R logstash /srv/var/logstash
+
+exec setuidgid elasticsearch /opt/logstash/1.4/bin/logstash -f /srv/etc/logstash/logstash.indexer.conf
+
+#=====================
+# Update the template in infradb:
+../infradb/app/views/api/logstash/_logstash_indexer_stage.conf.erb
+
+input {
+<% for device in Service.find_by_name("logstash-stage").devices -%>
+  redis {
+    host => "<%= device -%>"
+    port => 6379
+    type => "redis-input"
+    data_type => "list"
+    key => "logstash"
+    message_format => "json_event"
+  }
+<% end -%>
+  udp {
+    port => 514
+    type => switch
+    format => plain
+  }
+}
+
+output {
+  elasticsearch {
+    cluster => "logstash-stage"
+    index => "logstash-%{+YYYY.MM.dd}"
+    max_inflight_requests => 200
+  }
+
+  tcp {
+    mode => "server"
+    port => "11000"
+    host => "0.0.0.0"
+  }
+}
+
+#=====================
+Next step: Test the erb templates with the local infradb
+
+#=====================
+Installing Plugins
+cd <ELASTICSEARCH_HOME>
+bin/plugin -i elasticsearch/marvel/latest
+bin/plugin -install mobz/elasticsearch-head
+
+Check <ELASTICSEARCH_HOME>/plugins
+restart elasticsearch
+
+#=====================
+Upgrading minor releases
+wget https://download.elasticsearch.org/elasticsearch/elasticsearch/elasticsearch-1.4.3.tar.gz
+tar xvfz elasticsearch-1.4.3.tar.gz
+svc -d /service/elasticsearch/
+mv /opt/elasticsearch/1.4 /opt/elasticsearch/old_1.4.2
+mv elasticsearch-1.4.3 /opt/elasticsearch/1.4
+fpm --verbose -s dir -t rpm -n elasticsearch -v 1.4.3 --iteration 1 /opt/elasticsearch/1.4/*
+
+
+#=====================
+#=====================
+#=====================
+
+
+
+# My Company codebase:
+.git/puppet/modules/bcp_kibana-ruby/files/services/bcp_kibana-ruby
+
+Start:
+    svc -u /service/bcp_kibana-ruby
+
+Stop:
+    svc -d /service/bcp_kibana-ruby
+
+Restart:
+    svc -t /service/bcp_kibana-ruby
+
+foo-48.internaldomain.net	foo	global	logstash	server	2U Twin	SuperMicro X8DTT-H
+foo-49.internaldomain.net	foo	global	logstash	server	2U Twin	SuperMicro X8DTT-H
+foo-51.internaldomain.net	foo	global	logstash	server	2U Twin	SuperMicro X8DTT-H
+
+foo-671.internaldomain.net	foo	none	logstash-new	server	Undefined	SuperMicro X9DRT-H
+foo-672.internaldomain.net	foo	none	logstash-new	server	Undefined	SuperMicro X9DRT-H
+foo-673.internaldomain.net	foo	none	logstash-new	server	Undefined	SuperMicro X9DRT-H
+foo-674.internaldomain.net	foo	none	logstash-new	server	Undefined	SuperMicro X9DRT-H
+
+foo-671.internaldomain.net	foo	none	kibana	server	Undefined	SuperMicro X9DRT-H
+foo-1037.internaldomain.net	foo	none	bcp_kibana-ruby	virtual	Undefined	machine
+
+Kibana dashboard:
+http://keyhole.internaldomain.net/dashboards/6
+
+curator on 671 script or daemon in cron
+run curator to slim down the indexes
+need to upgrade the server in place due to size of mounts/indexes
+SI used to use it but ran into issues
+
+redis: silver-graphite.internaldomain.net: 6379 or 2004?
+
+foo-1045.internaldomain.net - RD/LS/ES
+foo-1046.internaldomain.net - RD/LS/ES
+foo-1047.internaldomain.net - KB
+
+bar-792.internaldomain.net - RD/LS/ES
+bar-793.internaldomain.net - RD/LS/ES
+bar-794.internaldomain.net - KB
+
+#======================================================
+# Installing an Application
+# via My Company constraints
+#
+
+The core steps include:
+1) install the application as is on a test server
+2) locate the necessary files and libraries
+3) copy them where possible to /srv/ and /service/
+4) package up the existing file system via FPM
+   as listed here: http://www.semicomplete.com/blog/geekery/fpm.html
+5) figure out how to get it to stop/start using daemontools
+6) add the files to puppet for deployment
+7) test deployment via puppet
+
+
+# Install Java
+
+http://download.oracle.com/otn-pub/java/jdk/7u71-b14/jdk-7u71-linux-x64.tar.gz locally
+moved to /usr/local/java_versions/jdk1.7.0_71
+changed softlink:
+   unlink /usr/bin/java
+   ln -s /usr/local/java_versions/jdk1.7.0_71/bin/java /usr/bin/java
+
+#Install ElasticSearch
+
+wget https://download.elasticsearch.org/elasticsearch/elasticsearch/elasticsearch-1.4.2.tar.gz
+moved to /opt/elasticsearch/1.4.2
+
+started with:
+bin/elasticsearch -Xmx2g -Xms2g -Des.index.store.type=memory --node.name=my-node -d
+
+copied /srv and /service/elasticsearch-logstash directories from live for:
+run
+
+#=================================================
+# Package Using FPM
+
+yum install rpm-build
+gem install fpm or yum install ruby-fpm
+
+#Logstash
+fpm -s dir -t rpm -n logstash-server -v 1.4.2 --iteration 1 --prefix /opt/logstash/1.4.2 *
+
+#Elasticsearch
+fpm -s dir -t rpm -n elasticsearch-server -v 1.4.2 --iteration 1 --prefix /opt/elasticsearch/1.4.2 *
+
+#Kibana
+fpm -s dir -t rpm -n kibana-server -v 3.1.2 --iteration 1 --prefix /opt/kibana/3.1.2 *
+
+#==================================================
+
+#/bin/bash
+
+##########################################################
+### INTRODUCTION
+##########################################################
+: '
+Install and configure R (Redis) + ELK server from scratch on CentOS 6.5.
+* Logstash version 1.4.2
+* Elasticsearch version 1.3.2
+- You have to change the IP-address to the IP of the central server in configuration marked with [ip-for-central-server].
+- You may have to change the Elasticsearch network.host parameter to the internal IP of your server to use eg. GET on the URL from Kibana.
+- You may have to change the Kibana elasticsearch parameter to the actual URL with your internal IP to connect probably to the interface.
+'
+
+##########################################################
+### Install DEPENDENCIES
+##########################################################
+dependencies() {
+   yum -y install java-1.7.0-openjdk nginx redis
+}
+
+##########################################################
+### ELASTICSEARCH
+##########################################################
+elasticsearch() {
+
+  wget https://download.elasticsearch.org/elasticsearch/elasticsearch/elasticsearch-1.4.2.tar.gz
+  tar xvfz elasticsearch-1.4.2.tar.gz
+  mv elasticsearch-1.4.2 --> /opt/elasticsearch/1.4.2
+
+  sed -i '/network.host/c\network.host: localhost' /etc/elasticsearch/elasticsearch.yml
+  sed -i '/discovery.zen.ping.multicast.enabled/c\discovery.zen.ping.multicast.enabled: false' /etc/elasticsearch/elasticsearch.yml
+  sed -i '/cluster.name/c\cluster.name: elasticsearch' /etc/elasticsearch/elasticsearch.yml
+
+  #chown -R elasticsearch:elasticsearch /var/lib/elasticsearch/ /var/log/elasticsearch/
+}
+
+#Starting Elasticsearch:
+/etc/init.d/elasticsearch restart
+
+##########################################################
+### LOGSTASH
+##########################################################
+logstash() {
+  wget https://download.elasticsearch.org/logstash/logstash/logstash-1.4.2.tar.gz
+
+  tar xvfz logstash-1.4.2.tar.gz
+  mv logstash-1.4.2 ---> /opt/logstash/1.4.2
+  nano /etc/logstash/conf.d/logstash.conf
+
+cat <<EOF >> /etc/logstash/conf.d/default.conf
+input {
+redis {
+host => "localhost"
+type => "redis"
+data_type => "list"
+key => "logstash"
+}
+}
+filter {
+}
+output {
+elasticsearch {
+host => "[ip-for-central-server]"
+cluster => "elasticsearch"
+}
+stdout { codec => rubydebug }
+}
+EOF
+
+}
+#Starting Logstash at MyCompany
+#console: ./logstash --config /etc/logstash/conf.d/logstash.indexer.conf --verbose --debug
+#Service: /etc/init.d/logstash start
+
+##########################################################
+### KIBANA
+##########################################################
+kibana() {
+cd /usr/share/nginx/html
+
+wget http://nginx.org/download/nginx-1.6.0.tar.gz
+
+curl -O https://download.elasticsearch.org/kibana/kibana/kibana-3.1.2.tar.gz
+tar -xzvf kibana-3.1.2.tar.gz
+cd kibana-3.1.2
+mv * ..; cd ..; ls
+}
+
+#/etc/init.d/nginx restart
+
+##########################################################
+### REDIS
+##########################################################
+redis() {
+echo ""
+echo "Redis"
+
+sleep 2
+
+sed -i '/bind 127.0.0.1/c\bind 0.0.0.0' /etc/redis.conf
+
+mkdir -p /var/log/redis
+touch /var/log/redis/redis.log
+chown -R redis:redis /var/log/redis/
+}
+
+##########################################################
+### START SERVICES + CHKCONFIG ON
+##########################################################
+start_and_chkconfig() {
+echo ""
+echo "Starting services + chkconfig"
+
+sleep 2
+
+chkconfig elasticsearch on
+chkconfig logstash on
+chkconfig redis on
+chkconfig nginx on
+
+/etc/init.d/elasticsearch restart
+/etc/init.d/logstash restart
+/etc/init.d/redis restart
+/etc/init.d/nginx restart
+}
+
+##########################################################
+### INIT
+##########################################################
+main
+
+##########################################################
+### AGENTS GUIDE
+##########################################################
+
+# Install logstash agents on your agent servers:
+: '
+Redhat-based:
+yum -y install java-1.7.0-openjdk
+cat <<EOF >> /etc/yum.repos.d/logstash.repo
+[logstash-1.4]
+name=logstash repository for 1.4.x packages
+baseurl=http://packages.elasticsearch.org/logstash/1.4/centos
+gpgcheck=1
+gpgkey=http://packages.elasticsearch.org/GPG-KEY-elasticsearch
+enabled=1
+EOF
+yum -y install logstash-1.4.2
+Debian-based:
+sudo add-apt-repository -y ppa:webupd8team/java
+sudo apt-get update
+sudo apt-get -y install oracle-java7-installer
+echo "deb http://packages.elasticsearch.org/logstash/1.4/debian stable main" | sudo tee /etc/apt/sources.list.d/logstash.list
+sudo apt-get update
+sudo apt-get install logstash=1.4.2-1-2c0f5a1
+Bug: In Ubuntu you may have to edit the LS_GROUP=logstash to LS_GROUP=adm in the logstash Init script - known bug
+'
+
+# Redirect output to Redis at this server:
+: '
+input {
+file {
+type => "secure-log"
+path => ["/var/log/secure"]
+}
+}
+output {
+redis {
+host => "[ip-for-central-server]"
+data_type => "list"
+key => "logstash"
+}
+}
+'
+
+
+#===================================
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
