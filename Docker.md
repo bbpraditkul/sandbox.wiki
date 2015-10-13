@@ -104,4 +104,4 @@ To run commands inside the container without the need for an interactive shell:
 
 References (credit where it's due):
 
-    Jenkins container installation: [http://linoxide.com/linux-how-to/install-jenkins-docker-container/](http://linoxide.com/linux-how-to/install-jenkins-docker-container/)
+Jenkins container installation: [http://linoxide.com/linux-how-to/install-jenkins-docker-container/](http://linoxide.com/linux-how-to/install-jenkins-docker-container/)
