@@ -1,10 +1,11 @@
-The following are just random notes as I play with Docker.
+#The following are just random notes as I play with Docker.
 
-ENV Setup: Docker was installed on a linux CentOS 6.7 instance kickstarted on VMWare.
+#ENV Setup: Docker was installed on a linux CentOS 6.7 instance kickstarted on VMWare.
 
 The installation was pretty straightforward, using one of either methods:
 
 1a) sudo yum update
+
 1b) cat >/etc/yum.repos.d/docker.repo <<-EOF
 [dockerrepo]
 name=Docker Repository
@@ -13,11 +14,15 @@ enabled=1
 gpgcheck=1
 gpgkey=https://yum.dockerproject.org/gpg
 EOF
+
 1c) sudo yum install docker-engine
+
 1d) sudo service docker start
 
 2a) sudo yum update
+
 2b) curl -sSL https://get.docker.com/ | sh
+
 2c) sudo servie docker start
 
 Either solution works, but don't forget to add the service to run on boot:
@@ -44,6 +49,10 @@ To start an interactive container,
 
 docker run -i -t centos:centos7 /bin/bash
 
+To list all images:
+
+docker images
+
 To start a daemonized container,
 
 docker run --name test -d centos tail -f /dev/null
@@ -58,5 +67,17 @@ docker ps
 To connect to an existing container
 
 docker exec -it test /bin/bash 
+
+To stop an existing container,
+
+docker stop <name or ID>
+
+To review logs, 
+
+docker logs <id>
+
+To run commands inside the container without the need for an interactive shell:
+
+docker exec -it <name> ls -la
 
 
