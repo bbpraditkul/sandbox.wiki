@@ -1,11 +1,17 @@
 The following are just some notes as I played with Docker (in no particular order).
 
 Before moving onto the installation, it's worth noting a few concepts that I encountered and admittedly had a difficult time wrapping my head around...
+
  -- The Docker platform is not synonymous to virtual instance architecture.  The app code runs in "containers" which is more of a layer, an extension of the image that exists on the host.  This was the one single concept I struggled with the most.  In a VM, all of the code and libraries are encapsulated in the instance itself.
+
  -- With Docker, there are a few primary components that make up the platform
+
    a) images - read only template; contains critical files that make up the desired OS and installed applications
+
    b) containers - contains everything needed to make the application run; an instantiation of the image 
+
    c) registries - a central repo(s) that house the images for re-use (eg hub.docker.com)
+
  -- When you launch a container, Docker uses the Union FS to combine the image and all the subsequent layers to build a functional, writable image.
 
 ENV Setup: Docker was installed on a linux CentOS 6.7 instance kickstarted on VMWare.
