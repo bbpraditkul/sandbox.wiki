@@ -1,4 +1,4 @@
-The following are just random notes as I play with Docker.
+The following are just some notes as I played with Docker (in no particular order).
 
 ENV Setup: Docker was installed on a linux CentOS 6.7 instance kickstarted on VMWare.
 
