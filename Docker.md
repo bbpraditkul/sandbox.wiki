@@ -67,9 +67,17 @@ To list all images:
 
     docker images
 
+If one an image name is particularly long, tag it with an alias to make it shorter and easier to use:
+
+    docker tag registry.hub.docker.com/zaiste/jenkins jenkins-image
+
 To start a daemonized container,
 
     docker run --name test -d centos tail -f /dev/null
+
+To start the container with a forwarded port and map the data directory from the container to a directory on the host (from a jenkins tutorial)
+
+docker run -d -p 49001:8080 -v $PWD/jenkins:/var/lib/jenkins -t jenkins-image
 
 *without --name, you'll end up with a random name tag for the instance or worse, you'll need to use the container ID to attach to it.
 *the "tail -f /dev/null" is necessary as Docker will stop a daemonized container if it idles.
