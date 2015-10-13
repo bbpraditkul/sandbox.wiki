@@ -102,4 +102,6 @@ To run commands inside the container without the need for an interactive shell:
 
     docker exec -it <name> ls -la
 
+References (credit where it's due):
 
+    Jenkins container installation: [http://linoxide.com/linux-how-to/install-jenkins-docker-container/](http://linoxide.com/linux-how-to/install-jenkins-docker-container/)
